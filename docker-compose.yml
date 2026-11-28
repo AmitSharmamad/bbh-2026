@@ -1,0 +1,37 @@
+# One stack for local development: `docker compose up -d --build --wait`
+# Values come from .env (copy .env.example). ClickHouse is not here: it runs in ClickHouse Cloud.
+
+services:
+  # Runs the agent's Python code. Started once and left running: the python tool
+  # execs each script into it. No network and no privileges: it only sees ./files.
+  sandbox:
+    build: ./src/tool
+    container_name: ${SANDBOX_CONTAINER:-hackathon-sandbox}
+    init: true
+    restart: unless-stopped
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      # Upload a file by putting it in ./files; the agent sees it as /files/<name>.
+      - ./files:/files
+
+  # Chat storage. Bound to localhost only.
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-data:
