@@ -29,7 +29,7 @@ load_dotenv()  # GOOGLE_API_KEY and the other secrets live in .env
 
 HERE = Path(__file__).parent
 
-DEFAULT_MODEL = "gemini-4-neon"
+DEFAULT_MODEL = "gemini-4-carbon"
 DEFAULT_EFFORT = "high"
 
 
