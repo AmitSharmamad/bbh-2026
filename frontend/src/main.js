@@ -572,35 +572,46 @@ function caseCard(call) {
 
   const note = el("footer", "case-note");
   const review = el("div", "case-review"); // the investigator's decision, filled once the case is saved
+  const outcome = el("div", "case-outcome"); // the accusation's result, right under the summary
   card.append(
-    head, kicker, summary, facts,
+    head, kicker, summary, outcome, facts,
     section(`Evidence · ${docs.length} document${docs.length === 1 ? "" : "s"}`, docs.length ? tableWrap : el("p", "case-empty", "No documents cited yet.")),
     section(`Ledger entries · ${(a.transaction_ids || []).length}`, entries),
     section("Reasoning", reasoning),
     more, note, review,
   );
 
-  // Shows where the case stands and, while it is open, the investigator's two choices.
+  // Shows where the case stands. Once accused, the pill and a strip under the summary say
+  // whether the API upheld it; while it is open, the investigator's two choices.
   const showDecision = (saved) => {
     card.classList.toggle("accused", saved.decision === "accused");
     card.classList.toggle("dismissed", saved.decision === "dismissed");
+    card.classList.remove("verdict-good", "verdict-bad", "verdict-pending");
     review.replaceChildren();
+    outcome.replaceChildren();
+    const r = saved.response || {};
     if (saved.decision === "accused") {
-      badge.textContent = "Accused";
-      const r = saved.response || {};
-      const verdict = r.correct === true ? "Correct" : r.correct === false ? "Not established" : "Recorded";
-      const box = el("div", `case-verdict ${r.correct === true ? "good" : r.correct === false ? "bad" : ""}`);
-      const message = r.message || "";
-      // The API's own message usually opens with the verdict; say it once.
-      if (message.toLowerCase().startsWith(verdict.toLowerCase())) box.append(el("span", "", message));
-      else box.append(el("strong", "", `${verdict}.`), el("span", "", ` ${message}`));
-      const meta = [];
-      if (r.found != null && r.culprits != null) meta.push(`${r.found} of ${r.culprits} culprits found`);
-      if (r.wrong != null) meta.push(`${r.wrong} wrong so far`);
-      if (r.remaining != null) meta.push(`${r.remaining} accusations left`);
-      if (r.accusation_id) meta.push(`accusation ${r.accusation_id}`);
-      if (meta.length) box.append(el("div", "case-verdict-meta mono", meta.join(" · ")));
-      review.append(el("div", "case-review-label", `Accused by the investigator · ${new Date(saved.decided_at).toLocaleString()}`), box);
+      // practice answers true or false at once; final always answers null until after the event
+      const kind = r.correct === true ? "good" : r.correct === false ? "bad" : "pending";
+      card.classList.add(`verdict-${kind}`);
+      badge.textContent = { good: "✓ Correct", bad: "✕ Wrong", pending: "Recorded · result after the event" }[kind];
+      const strip = el("div", `case-verdict ${kind}`);
+      const lead = el("div", "verdict-lead");
+      const headline = { good: "Accusation correct", bad: "Accusation not upheld", pending: "Accusation recorded" }[kind];
+      lead.append(el("strong", "", headline));
+      const matched = r.entries_matched != null && r.entries_cited != null ? `${r.entries_matched} of ${r.entries_cited} entries matched` : null;
+      const facts = [matched, r.found != null && r.culprits != null ? `${r.found} of ${r.culprits} culprits found` : null,
+        r.wrong != null ? `${r.wrong} wrong so far` : null, r.remaining != null ? `${r.remaining} accusations left` : null].filter(Boolean);
+      for (const fact of facts) lead.append(el("span", "verdict-fact", fact));
+      const explain = {
+        good: r.message || "The API confirms this person is responsible.",
+        bad: `Either this person is not responsible, or none of the cited entries is part of what they did. It counts as a wrong accusation${r.wrong != null ? ` (${r.wrong} so far)` : ""}.`,
+        pending: `On the final dataset the API gives no verdict: results are announced after the event. The accusation stands until it is withdrawn.`,
+      }[kind];
+      strip.append(lead, el("p", "verdict-text", explain));
+      strip.append(el("div", "case-verdict-meta mono", [`Accused ${new Date(saved.decided_at).toLocaleString()}`, r.accusation_id ? `accusation ${r.accusation_id}` : null].filter(Boolean).join(" · ")));
+      outcome.append(strip);
+      review.append(el("div", "case-review-label", "Decided by the investigator: accused"));
       return;
     }
     if (saved.decision === "dismissed") {
@@ -609,30 +620,51 @@ function caseCard(call) {
       if (saved.decision_note) review.append(el("p", "case-prose", saved.decision_note));
       return;
     }
+    // An attempt the API refused (nothing recorded) stays visible, so it can be fixed and sent again.
+    if (saved.response && !saved.decision) {
+      const why = r.message || r.detail || r.code || "The API did not record it.";
+      const refused = el("div", "case-verdict refused");
+      const lead = el("div", "verdict-lead");
+      lead.append(el("strong", "", "Last accusation not sent through"));
+      if (r.code) lead.append(el("span", "verdict-fact", r.code));
+      refused.append(lead, el("p", "verdict-text", `${why} Nothing was recorded, and it does not count. Fix it and accuse again.`));
+      outcome.append(refused);
+    }
     const bar = el("div", "case-actions");
     const say = el("span", "case-actions-text", isSuspect
       ? "The agent holds this person as a suspect. You decide whether to accuse."
       : "Review the evidence above. Only you can accuse; the agent cannot.");
     const dismissButton = el("button", "ghost", "Dismiss");
     dismissButton.type = "button";
-    dismissButton.addEventListener("click", () => dismissDialog(saved, showDecision));
+    dismissButton.addEventListener("click", () => dismissDialog(saved, decided));
     const accuseButton = el("button", "accuse-button", "Review & accuse");
     accuseButton.type = "button";
-    accuseButton.addEventListener("click", () => accuseDialog(saved, showDecision));
+    accuseButton.addEventListener("click", () => accuseDialog(saved, decided));
     bar.append(say, dismissButton, accuseButton);
     review.append(bar);
+  };
+
+  // A decision made here also updates the Cases list.
+  const decided = (saved) => {
+    showDecision(saved);
+    refreshCases();
   };
 
   return {
     card,
     async finish(output) {
       card.classList.remove("running");
+      const live = !replaying; // a filing seen live opens the Cases list; a replayed one does not
       const rejected = String(output).startsWith("Not filed");
       card.classList.toggle("rejected", rejected);
       badge.textContent = rejected ? "Not filed" : isSuspect ? "Suspect" : "Awaiting review";
       note.textContent = rejected ? output : "";
       const id = String(output).match(/case id ([0-9a-f-]{36})/)?.[1];
       if (rejected || !id) return;
+      card.dataset.caseId = id;
+      caseCards.set(id, card);
+      if (live && casesAutoOpen) openCasesPane();
+      else refreshCases();
       const response = await fetch(`/cases/${id}`).catch(() => null);
       if (response?.ok) showDecision(await response.json());
     },
@@ -761,6 +793,7 @@ function accuseDialog(saved, done) {
     }
     const why = result.detail || result.response?.message || result.response?.code || (response ? `HTTP ${response.status}` : "Could not reach the server.");
     problems.textContent = `Not recorded: ${typeof why === "string" ? why : JSON.stringify(why)}`;
+    if (result.case) done(result.case); // the card keeps the refused attempt too
     problems.classList.add("bad");
     send.textContent = `Accuse ${a.name}`;
     send.disabled = false;
@@ -977,6 +1010,133 @@ function tileFor(key, kind) {
   openTiles.set(key, { tile });
   relayout();
   return tile;
+}
+
+// ---------- Cases list ----------
+// Every case and suspect the agent filed in the open chat, as a list in the workspace:
+// counts at the top, one row per person with their status (awaiting review, suspect,
+// correct, wrong, recorded, dismissed). A row scrolls the chat to that case's card. The
+// list comes from the saved cases, so a person filed twice appears once, as last filed.
+const caseCards = new Map(); // case id -> its card in the chat
+let casesAutoOpen = true;
+let casesTimer = null;
+let casesRows = [];
+
+const casesButton = el("button", "ghost cases-toggle", "Cases");
+casesButton.type = "button";
+casesButton.hidden = true;
+casesButton.title = "Show the cases the agent filed in this chat";
+casesButton.addEventListener("click", () => (openTiles.has("cases") ? closeTile("cases") : openCasesPane()));
+document.getElementById("clear").before(casesButton);
+
+function caseState(row) {
+  const r = row.response || {};
+  if (row.decision === "accused") {
+    if (r.correct === true) return { kind: "good", label: "✓ Correct" };
+    if (r.correct === false) return { kind: "bad", label: "✕ Wrong" };
+    return { kind: "pending", label: "Recorded" };
+  }
+  if (row.decision === "dismissed") return { kind: "dismissed", label: "Dismissed" };
+  if (row.response) return { kind: "refused", label: "Not sent" };
+  if (row.status === "suspect") return { kind: "suspect", label: "Suspect" };
+  return { kind: "open", label: "Awaiting review" };
+}
+const STATE_ORDER = { open: 0, refused: 1, suspect: 2, pending: 3, good: 4, bad: 5, dismissed: 6 };
+
+function refreshCases() {
+  clearTimeout(casesTimer);
+  casesTimer = setTimeout(loadCases, 150); // a replay finishes many cards at once
+}
+
+async function loadCases() {
+  const forChat = chatId;
+  let rows = [];
+  if (forChat) {
+    const response = await fetch(`/chats/${forChat}/cases`).catch(() => null);
+    if (response?.ok) rows = await response.json();
+  }
+  if (forChat !== chatId) return; // the chat changed meanwhile
+  casesRows = rows;
+  casesButton.hidden = rows.length === 0;
+  const waiting = rows.filter((row) => ["open", "refused"].includes(caseState(row).kind)).length;
+  casesButton.textContent = `Cases · ${rows.length}`;
+  casesButton.classList.toggle("has-waiting", waiting > 0);
+  casesButton.title = waiting ? `${waiting} awaiting your review` : "Show the cases the agent filed in this chat";
+  if (openTiles.has("cases")) drawCases();
+}
+
+function openCasesPane() {
+  const fresh = !openTiles.has("cases");
+  const tile = tileFor("cases", "cases-tile");
+  if (fresh) {
+    tiles.prepend(tile); // the list sits first in the workspace
+    relayout();
+    openTiles.get("cases").cleanup = () => casesButton.classList.remove("open");
+    casesButton.classList.add("open");
+  }
+  drawCases();
+  refreshCases();
+}
+
+function drawCases() {
+  const tile = openTiles.get("cases")?.tile;
+  if (!tile) return;
+  const rows = casesRows;
+  const head = el("header", "viewer-bar tile-bar");
+  const title = el("div", "viewer-title");
+  title.append(el("div", "tile-name", `Cases · ${rows.length}`), el("div", "viewer-path mono", "Filed by the agent in this chat"));
+  const close = el("button", "pane-action", "×");
+  close.type = "button";
+  close.title = "Close the list";
+  close.addEventListener("click", () => {
+    casesAutoOpen = false; // closed by hand: do not pop it open again in this page
+    closeTile("cases");
+  });
+  const actions = el("div", "viewer-actions");
+  actions.append(close);
+  head.append(title, actions);
+
+  const body = el("div", "viewer-body tile-body cases-body");
+  // the tally across all cases
+  const counts = {};
+  for (const row of rows) counts[caseState(row).kind] = (counts[caseState(row).kind] || 0) + 1;
+  const tally = el("div", "cases-tally");
+  for (const [kind, label] of [["open", "awaiting review"], ["refused", "not sent"], ["suspect", "suspect"], ["good", "correct"], ["bad", "wrong"], ["pending", "recorded"], ["dismissed", "dismissed"]]) {
+    if (counts[kind]) tally.append(el("span", `tally ${kind}`, `${counts[kind]} ${kind === "suspect" && counts[kind] > 1 ? "suspects" : label}`));
+  }
+  if (rows.length) body.append(tally);
+  else body.append(el("div", "viewer-msg", "No cases yet. They appear here as the agent files them."));
+
+  const list = el("ol", "cases-list");
+  const sorted = [...rows].sort((a, b) => STATE_ORDER[caseState(a).kind] - STATE_ORDER[caseState(b).kind] || new Date(b.updated_at) - new Date(a.updated_at));
+  for (const row of sorted) {
+    const d = row.data || {};
+    const state = caseState(row);
+    const item = el("li");
+    const button = el("button", `case-row ${state.kind}`);
+    button.type = "button";
+    const initials = (d.name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+    const who = el("div", "case-row-who");
+    const name = el("div", "case-row-name", d.name || "Unnamed");
+    if (d.employee_id) name.append(el("span", "case-emp", d.employee_id));
+    who.append(name, el("div", "case-row-role", [d.role, d.worth].filter(Boolean).join(" · ")));
+    const meta = el("div", "case-row-meta mono", `${(d.transaction_ids || []).length} entries · ${(d.documents || []).length} docs · ${row.dataset}`);
+    who.append(meta);
+    button.append(el("span", "case-row-avatar", initials), who, el("span", `case-row-state ${state.kind}`, state.label));
+    button.title = d.summary || "";
+    button.addEventListener("click", () => {
+      const card = caseCards.get(row.id);
+      if (!card) return;
+      card.scrollIntoView({ block: "start", behavior: "smooth" });
+      card.classList.remove("flash");
+      void card.offsetWidth;
+      card.classList.add("flash");
+    });
+    item.append(button);
+    list.append(item);
+  }
+  body.append(list);
+  tile.replaceChildren(head, body);
 }
 
 // ---------- Subagent panes ----------
@@ -1622,6 +1782,7 @@ function setBusy(on) {
 function newChat() {
   detach();
   closeAgentTiles();
+  caseCards.clear();
   chatId = null;
   remember(null);
   caseTitle.textContent = "New investigation";
@@ -1642,7 +1803,10 @@ const splitMessage = (message) => {
 // starts a turn, and the agent's text and tool calls render as they did live. If the
 // chat has a run going, the page then follows it, picking up that turn from its start.
 async function openChat(id) {
-  if (id !== chatId) closeAgentTiles();
+  if (id !== chatId) {
+    closeAgentTiles();
+    caseCards.clear();
+  }
   if (id === chatId && (busy || thread.querySelector(".msg"))) return;
   detach();
   const response = await fetch(`/chats/${id}`).catch(() => null);
@@ -1671,6 +1835,7 @@ async function openChat(id) {
   if (!chat.events.length && !chat.running) thread.innerHTML = EMPTY;
   scrollDown(true);
   markActive();
+  refreshCases();
   setBusy(chat.running);
   if (chat.running) follow(chat.id);
 }

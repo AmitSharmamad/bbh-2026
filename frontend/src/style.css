@@ -727,3 +727,56 @@ button { font: 500 13.5px var(--sans); cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .det-man, .det-glass { animation: none !important; }
 }
+
+/* ---------- The accusation's result, shown up top ---------- */
+.case-outcome:empty { display: none; }
+.case-verdict { display: grid; gap: 4px; padding: 12px 14px; }
+.verdict-lead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+.verdict-lead strong { font: 500 15px var(--sans); }
+.verdict-fact { font: 12px var(--mono); color: var(--text-2); padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 0 0 1px var(--line-2); }
+.verdict-text { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--text-2); max-width: 75ch; }
+.case-verdict.good strong { color: var(--green); }
+.case-verdict.bad strong { color: var(--err); }
+.case-verdict.pending { background: var(--surface-2); }
+.case-verdict.refused { background: var(--warn-bg); border-color: rgba(196, 140, 30, 0.3); }
+.case-verdict.refused strong { color: var(--warn); }
+/* the pill and the avatar carry the result too */
+.case-card.verdict-good .case-status { background: var(--green); color: #fff; border-color: var(--green); }
+.case-card.verdict-bad .case-status { background: var(--err); color: #fff; border-color: var(--err); }
+.case-card.verdict-pending .case-status { background: var(--text); color: var(--bg); border-color: var(--text); }
+.case-card.verdict-good .case-avatar { box-shadow: 0 0 0 3px var(--green-bg), 0 0 0 4px var(--green); }
+.case-card.verdict-bad .case-avatar { box-shadow: 0 0 0 3px var(--err-bg), 0 0 0 4px var(--err); }
+
+/* ---------- Cases list (workspace pane) ---------- */
+.cases-toggle[hidden] { display: none; }
+.cases-toggle { position: relative; }
+.cases-toggle.has-waiting::after { content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--bg); }
+.cases-toggle.open { background: var(--surface-3); }
+.cases-tile .tile-bar { background: linear-gradient(180deg, var(--surface-2), transparent); }
+.cases-body { padding: 10px 10px 14px; }
+.cases-tally { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 4px 10px; }
+.tally { font: 11.5px var(--mono); padding: 2px 9px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); }
+.tally.open { background: var(--green-bg); color: var(--green); }
+.tally.suspect, .tally.refused { background: var(--warn-bg); color: var(--warn); }
+.tally.good { background: var(--green); color: #fff; }
+.tally.bad { background: var(--err); color: #fff; }
+.tally.pending { background: var(--text); color: var(--bg); }
+.cases-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.case-row { width: 100%; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; cursor: pointer; font: inherit; color: var(--text); transition: border-color 0.12s, box-shadow 0.12s; }
+.case-row:hover { border-color: var(--line-3); box-shadow: var(--shadow); }
+.case-row-avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--bg); font: 600 12px var(--sans); }
+.case-row.suspect .case-row-avatar, .case-row.dismissed .case-row-avatar { background: var(--surface-3); color: var(--text); }
+.case-row.good .case-row-avatar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--green); }
+.case-row.bad .case-row-avatar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--err); }
+.case-row-who { min-width: 0; display: grid; gap: 1px; }
+.case-row-name { font: 400 16px/1.25 var(--serif); display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; }
+.case-row-role { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.case-row-meta { color: var(--text-4); font-size: 11px; }
+.case-row-state { font: 500 11.5px var(--sans); padding: 3px 9px; border-radius: 999px; white-space: nowrap; background: var(--green-bg); color: var(--green); border: 1px solid var(--green-line); }
+.case-row-state.suspect, .case-row-state.refused { background: var(--warn-bg); color: var(--warn); border-color: rgba(196, 140, 30, 0.3); }
+.case-row-state.good { background: var(--green); color: #fff; border-color: var(--green); }
+.case-row-state.bad { background: var(--err); color: #fff; border-color: var(--err); }
+.case-row-state.pending { background: var(--text); color: var(--bg); border-color: var(--text); }
+.case-row-state.dismissed { background: var(--surface-3); color: var(--text-2); border-color: var(--line-2); }
+.case-row.dismissed { opacity: 0.7; }
+.case-card.flash { animation: tile-flash 0.8s ease-out; }

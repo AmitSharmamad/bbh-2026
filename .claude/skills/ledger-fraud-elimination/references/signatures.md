@@ -158,7 +158,7 @@ group by preparer, payee order by amount desc;
 
 What it surfaced: on both ledgers almost every self-approval sits inside a close window and drops out. What remains is a handful of payees each paid only by one person: off the supplier list with a vague purpose, or on it but paid by wire many times what it invoiced.
 
-What to check before naming: a long standing delegation may cover the dates (it lets someone approve for the controller; it does not put a second person on a payment they prepared). A self-approved urgent payment of a due invoice that the controller confirms in writing two days later is innocent. The `delegations` rows other than close windows are worth reading one by one: there are few.
+What to check before naming: a standing delegation that covers the dates clears the wires (`under_other_delegation`). That was tested on practice: 29 self-approved wires under one were not established, while five small wires outside any delegation, to an account that was the preparer's own payroll account, were. A self-approved urgent payment of a due invoice that the controller confirms in writing two days later is also innocent. The `delegations` rows other than close windows are worth reading one by one: there are few.
 
 ## 4 Invoices paid twice
 
@@ -206,6 +206,8 @@ select party, count(*) as invoices, round(median(lag)) as usual_lag,
 from ap_pay p group by party
 having sum((acct = 'INVENTORY' and amount < 25000 and approver is not null)::int) >= 5 order by small_goods_unmatched desc;
 ```
+
+This signature finds the pattern, not the fraud. On practice, two suppliers it pointed at were tested and not established, even where the documents showed the manager ordering, signing for the goods and telling stores so. Keep the supplier as an open pattern until a registry extract or personnel file links the requester to the owner.
 
 False positives: suppliers that already appear in section 4 (a duplicate also fails the match); suppliers whose terms are short, where quick payment is on time; suppliers with an interest declared on the register. A supplier that is simply large is not a hit: the largest supplier on the practice ledger looked alarming by size and had stores receipts on every invoice sampled.
 

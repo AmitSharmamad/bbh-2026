@@ -46,7 +46,7 @@ Write each scheme as a trace it would leave, and run one query for that trace. G
 |---|---|---|
 | Invoice paid twice | Same supplier, same amount, different invoice number | Not voided or refunded. Not a recurring fixed fee (the same amount many times). |
 | Supplier tied to an employee | Small goods invoices carrying a human approver | Small goods normally match automatically against a stores receipt, so an approver means no receipt. Paid in days against that supplier's own usual delay. |
-| Payments one person controls | Preparer and approver are the same on a wire | Outside the period-end close delegation. Concentrated on a payee nobody else pays. The payee receives far more by wire than it invoiced. |
+| Payments one person controls | Preparer and approver are the same on a wire | Outside every delegation in force, standing ones included. The payee's bank account turns out to be the preparer's own. |
 | Employee who is not there | Identical pay every month in a job whose pay varies | Started mid-year, paid well above peers. Salaried roles are flat by nature, so restrict to titles where flat pay is rare. |
 | Sales booked early or not real | Invoice entered by a person, not the system | No shipment entry for that invoice. Who lifted the hold: the rep or billing. Credited after the period. Mirrored to the cent by a purchase a few days apart. |
 | Costs recorded as assets | Journals moving expenses into property and equipment | Round amounts, preparer approves own journal, never reversed. |
@@ -87,7 +87,7 @@ Take every candidate through these tests in order. Each one either strikes the c
 1. **Was it corrected?** A void, reversal, refund, credit note or repayment turns an oddity into a mistake that was caught. Duplicates that were voided and overclaims that were repaid drop out here.
 2. **Does the company's own record explain it?** Check each innocent mechanism from Step 1:
    - an interest declared on the disclosures register;
-   - a delegation in force on that date (period-end close windows explain most self-approvals);
+   - a delegation in force on that date. Period-end close windows explain most self-approvals, and a long standing delegation clears the rest: dozens of self-approved wires to payees only one person paid looked like the strongest wire case and were not established when tested;
    - a signed customer contract (bill and hold, advance billing, netting) behind an early or mirrored invoice;
    - an HR action (rehire, resignation withdrawn) behind pay after a final payslip;
    - a policy that allows it (an allowance that needs no receipt);
@@ -102,6 +102,18 @@ Take every candidate through these tests in order. Each one either strikes the c
 8. **Does the count fit?** The brief says how many people to expect. Too many names means one of them is a look-alike you have not found. Too few means patterns are still open: list them, and do not promote a suspect to fill the number.
 
 Whatever survives with one link missing stays a suspect, with the one document that would settle it named.
+
+### Test each kind of case on practice first
+
+The practice dataset answers every accusation at once and does not count; the final never says right or wrong and every accusation there stands. So the only ground truth is practice. When the user agrees to send, test one case of each kind on practice before trusting that kind on the final, and carry the answer across.
+
+What the practice answers showed when this was done:
+
+- **Established:** duplicate invoices paid into a private account (the invoices and their payments all counted); self-approved wires, outside any delegation, to an account that was the preparer's own; payroll records with identical pay, charged to whoever created them (every payslip counted, including a record paid into a third person's account); an expense claim with receipts lower than the lines claimed.
+- **Not established:** self-approved wires under a standing delegation; a manager who ordered a supplier's goods, signed for them with no stores receipt and pressed for payment. That last one failed twice. What the worked example has and those cases lacked is a link between the manager and the supplier's owner, so without a registry or household link treat it as a look-alike.
+- **Right person, wrong entries:** an accusation fails if none of the cited entries is part of what the person did, even when the person is guilty of something else. Cite the entries the documents tie to the person, not everything nearby.
+
+Two of six practice people were still unfound after this, so the list of schemes above is not complete.
 
 **Verify every figure before it is written down.** Re-run the query behind each number that goes into a write-up, and test absolute claims ("nobody else", "more than any other employee") explicitly. Two such claims were false when checked and were removed.
 
