@@ -221,7 +221,3 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-
-# Agent sandbox data (mounted at /files)
-files/*
-!files/.gitkeep

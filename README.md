@@ -19,27 +19,118 @@ Built for the Audit Clue challenge (Cortea, Tech: Europe hackathon). Repository 
 
 ## How it works
 
-### The idea: eliminate, then prove
+### The idea: understand first, then check only that
 
-The ledger is too large to read line by line, and every document request costs points. So the agent does not hunt for fraud entry by entry. It works the other way round:
+The ledger is too large to read line by line, and every document request costs points. So the agent does not search the rows for oddities. It first maps the whole organisation, then works out how fraud could be carried out in it, and then looks only for the traces those schemes would leave.
 
-1. **Explain away what is fine.** Learn what a normal, complete transaction looks like for each process and set those aside.
-2. **Cluster what is left.** Group the entries that bend away from normal by what they concern: the supplier paid, the employee paid, the customer, the account.
-3. **Judge the clusters.** A classifier scores every cluster against plain yes/no questions. Only flagged clusters become claims.
-4. **Spend a document only where it decides something.** A claim earns a request when two explanations still stand and one document would separate them.
+What it is looking for:
 
-The test behind all of it: an honest transaction leaves a story that independent people and records agree on. Fraud is a story that only one party vouches for. So the agent asks three things of any entry. Is a record that should exist missing? Do two records that should agree disagree? Are parties that should be separate really the same?
+- **An opportunity and a reason.** The opportunity is a role that can do alone what should take two people. The reason is gain or pressure: a bonus, a target, a loan covenant, a hidden interest. Both are written in the company's own records, not in the amounts.
+- **One of three signs in the data.** A record that should exist is missing, two records that should agree disagree, or parties that should be separate are really the same.
+- **Repetition.** Honest mistakes are scattered and get corrected. Fraud repeats and is left standing.
+- **The person behind the entry.** The name on a ledger line is usually someone doing their job. The person responsible is the one who supplied the fact nobody else confirms, or who gains from it.
 
-### The four stages
+### The algorithm
 
-| Stage | What the agent does | Costs units? |
-|---|---|---|
-| 1. Analyse | Loads the ledger and the free records into ClickHouse, learns what is normal for each process, finds what bends away, clusters it and runs `judge`. Ends with a table of claims and everyone connected to each. | No |
-| 2. Decide | Tests every claim against innocent explanations using the free records. Writes a request plan: which claims need a document, which transaction ID, and why. Shows you the plan. | No |
-| 3. Request | Requests documents from the plan, one transaction ID at a time, and decides after each one before sending another. | Yes |
-| 4. Make the case | Files a case file for each person who meets every check. Anyone short of that is filed as a suspect, with the document that would settle it. | No |
+The agent works through four stages. The first two are free and cover the whole dataset. Only the document requests in stage 3 spend units.
 
-The full method is the agent's system prompt: [src/instructions.md](src/instructions.md).
+```text
+INPUT    the ledger, the company's free records, the engagement brief
+OUTPUT   case files and suspects for the investigator, and the units spent
+
+STAGE 1: ANALYSE (free, whole dataset)
+
+  1. LOAD       Put the ledger and the records into ClickHouse. Check the row
+                counts and that every entry balances. Build one row per entry.
+
+  2. LANDSCAPE  List every value that is not a number, in every table:
+                processes, accounts, roles, the actions each role may take,
+                approval limits, delegations, declared interests. Mask names
+                and numbers in free text and list the shapes that are left.
+                Read the policies, board papers and agreements for the rules,
+                targets and incentives.
+                RESULT: the whole organisation on a few pages.
+
+  3. CHAINS     Write out how fraud could be carried out here. Each attack
+                chain names the role, its actions in order, the motive, the
+                trace it would leave in the ledger, and the honest version of
+                the same thing. Start from roles that hold actions which
+                should be separate, and from every pressure and incentive.
+
+  4. CHECK      FOR EACH chain:
+                  Run one query for its trace across the whole ledger.
+                  Group what it finds by what it concerns (supplier, employee,
+                  customer, item, account), never by who keyed it.
+                  Compare rates with peers. Leave out what was voided,
+                  reversed or credited.
+                  IF there is no trace: close the chain.
+                  IF the trace repeats and stands uncorrected: what it lands
+                  on becomes the chain's candidates.
+
+  5. GRADE      FOR EACH chain with candidates:
+                  Write yes/no questions from the chain: do the facts match
+                  its trace, and do they match its honest version?
+                  Run judge over the candidates, a sample of their peers and
+                  a few lines whose answer is already known.
+                  IF the known lines score wrong: rewrite the questions.
+                  IF a candidate scores as honest: set it aside, with reason.
+                  IF a candidate scores as the trace: it becomes a claim.
+                  IF the score and the facts disagree: read the facts again,
+                  then decide and say why.
+
+  6. SWEEP      Once: list the kinds of entry no chain covers that are rare
+                or depend on a person's choice. Add a chain where one is
+                warranted, then check and grade it like the others.
+
+  RESULT: a table of claims, each with its chain, transactions, worth, judge
+  scores and cast (everyone connected to it, and in what role).
+
+STAGE 2: DECIDE (free, all claims in one pass)
+
+  7. EXPLAIN    FOR EACH claim:
+                  Test every innocent explanation against the free records.
+                  IF the records explain it: clear it, with the reason.
+                  ELSE: write what is unknown, the one transaction whose
+                  documents would settle it, and what each answer would mean.
+
+  RESULT: a request plan, ranked by signals and worth. A claim is on it only
+  if two explanations still stand and one document would separate them.
+  Budget: about two requests for each person the brief expects.
+
+STAGES 3 AND 4: REQUEST AND FILE (document requests are metered)
+
+  FOR EACH claim on the plan, in rank order:
+
+  8. REQUEST    Ask for one transaction ID. That costs one unit. Fetch only
+                the two or three documents that answer the question written
+                down beforehand.
+
+  9. DECIDE     Mark the claim cleared, standing, or needing exactly one more
+                document. Search the whole ledger, at no cost, for anything
+                new a document reveals.
+
+ 10. FILE       IF all six case checks hold: file a case.
+                ELSE: file a suspect, naming the document that would settle it.
+
+STOP when every chain is closed or has become a claim, and every claim is
+cleared, a suspect or a case. If far fewer people were found than the brief
+expects, go back to step 3 for new chains. Never go back to the rows.
+```
+
+The six case checks in step 10 are listed under [Review each case file](#5-review-each-case-file).
+
+Rules that hold at every step:
+
+- **No item-by-item work.** If the same step is about to repeat for the next item, one query does all of them at once.
+- **Every query has a purpose.** After the landscape, each query tests a named attack chain.
+- **The database is the memory.** Each step's result is written to a ClickHouse table before the next step starts, and nothing is deleted.
+- **A score never proves.** A `judge` score grades and ranks. It sends a candidate on to be tested against the records, and nothing more.
+- **Documents come last.** They settle a claim. They are never a way to explore.
+- **The agent never accuses.** It files cases, and the investigator decides.
+
+Subagents take the free work that can run side by side, one attack chain or one process each, and the defence review of a case. They do not request documents.
+
+This is the method the agent is told to follow in its system prompt. It is not a pipeline in code, and the prompt is the source of truth if the two differ: [src/instructions.md](src/instructions.md).
 
 ### The parts
 
@@ -56,6 +147,7 @@ flowchart LR
     tools --> ch[("ClickHouse Cloud")]
     tools --> clue["Audit Clue API"]
     tools --> judge["Gemini Decisions API"]
+    tools --> web["Tavily web search"]
 ```
 
 ### The agent's tools
@@ -66,7 +158,8 @@ flowchart LR
 | `clickhouse` | Runs one SQL statement on ClickHouse Cloud. Can load a file from `/files` into a table. |
 | `search_api` | Finds an Audit Clue endpoint by description, from the spec in [src/tool/openapi.yaml](src/tool/openapi.yaml). |
 | `rest_api` | Makes one call to the Audit Clue API. The domain and token are added for it. Downloads are saved into `/files`. |
-| `judge` | Asks the same yes/no questions about every line of a JSONL file. Each answer is the probability of yes. |
+| `judge` | Asks the same yes/no questions about every line of a JSONL file. Each answer is the probability of yes. Its main job is grading each attack chain's candidates before they become claims. |
+| `web` | Makes one live web search through Tavily and returns its reply. |
 | `subagent` | Hands one narrow task to a fresh agent with the same tools. Several can run at the same time. |
 | `submit_case` | Files one person for the investigator, as a case or a suspect. Only the lead agent has it. |
 
@@ -109,6 +202,7 @@ Then fill in `.env`:
 | `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_DB` | Your ClickHouse Cloud login and database. |
 | `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | The defaults work. Change the password. |
 | `SANDBOX_CONTAINER` | `hackathon-sandbox` |
+| `LOGIN_REQUIRED` | Leave empty: the page opens without a login. See [Turning on the login](#turning-on-the-login). |
 
 ### 2. Start the sandbox and Postgres
 
@@ -160,13 +254,21 @@ The agent downloads the ledger and the company records itself; both are free. Pi
 
 The agent's work appears as a trail of steps. Each step's title is the agent's own reason for it. Click a step to see exactly what ran, such as the SQL, the Python or the API call, and what came back.
 
-Stage 1 ends with a summary: what was set aside at each step, with counts, and which claims are left.
+The agent first maps the organisation, then tells you the attack chains it is going to check, before it looks at any amounts. The claims that survive are kept in ClickHouse with the `judge` questions and scores that graded them. Ask to see them at any time.
 
-### 3. Approve the request plan
+### 3. Read the request plan
 
-Before it spends anything, the agent shows a request plan: the claims that need a document, the one transaction ID it would request for each, and its budget (about two requests for each person the engagement brief says to expect). Reply to approve it, cut it or reorder it.
+Before it spends anything, the agent shows a request plan: the claims that need a document, the one transaction ID it would request for each, and its budget (about two requests for each person the engagement brief says to expect).
 
-> The agent is instructed to show the plan before spending, but nothing in the code blocks a request. If you want a hard stop, say so in your first message: "Stop after stage 2 and wait for my go-ahead."
+By default it then carries on. If you want to approve the plan first, say so in your first message:
+
+```text
+Show me the request plan and wait for my go-ahead before requesting any document.
+```
+
+You can also give it a budget or a deadline, and it files what is ready first.
+
+> This is an instruction to the agent, not a lock in the code. Nothing in the code blocks a document request.
 
 ### 4. Follow the requests
 
@@ -178,7 +280,7 @@ How many units have we spent on the practice dataset?
 
 ### 5. Review each case file
 
-When the agent is sure about a person, a case file card appears in the chat. It shows:
+When the agent is sure about a person, a case file card appears in the chat. Cases are filed as soon as each one is ready, so the cards arrive one by one. A card shows:
 
 - the person, their role and employee number
 - what the case is worth
@@ -289,7 +391,7 @@ The agent's instructions are written for the Audit Clue engagement, so supportin
 |---|---|
 | Postgres (Docker volume `postgres-data`) | The chat list, each chat's conversation, the latest run of each chat with its events, and the case files. |
 | Sandbox (Docker volume `files`, mounted at `/files`) | The ledger and records, everything the agent writes, your uploads in `/files/uploads/`, and received documents in `/files/documents/`. |
-| ClickHouse Cloud | The agent's working memory: one database per case, with tables for what was eliminated, the claims, the request plan, the requests, the documents and the cases. |
+| ClickHouse Cloud | The agent's working memory: one database per dataset, with tables for the landscape, the attack chains, the claims and who is connected to each, the request plan, each request and what it showed, and the documents received. |
 
 To wipe the chats, the case files and the sandbox files:
 
@@ -314,6 +416,23 @@ The page talks to the API through these endpoints. More detail is at the top of 
 | `GET /files?path=/files/...` | A file from the sandbox. |
 | `POST /upload` | Puts files into the sandbox under `/files/uploads/`. |
 | `GET /models` | The Gemini 4 models and the thinking efforts each accepts. |
+| `GET /auth/me` | Whether the page may go on: `{"logged_in"}`. Always true while the login is off. |
+| `POST /auth/start` | Body: `phone`. Texts a login code to a phone on `ALLOWED_PHONES`. |
+| `POST /auth/check` | Body: `code`. The right code logs the browser in. |
+
+### Turning on the login
+
+The login is off by default. When it is on, the page asks for a phone number, [Vonage Verify](https://developer.vonage.com/en/verify/overview) texts that phone a code, and the API answers 401 to everything else until the code is entered.
+
+To turn it on, set these in `.env` and restart the API:
+
+| Variable | What to put there |
+|---|---|
+| `LOGIN_REQUIRED` | `true` |
+| `VONAGE_API_KEY`, `VONAGE_API_SECRET` | From the [Vonage dashboard](https://dashboard.vonage.com). |
+| `ALLOWED_PHONES` | The numbers that may log in, comma-separated, with country code and digits only, such as `14155550100,447700900000`. |
+
+Vonage bills these calls to your Vonage account. Logins are kept in the `sessions` table in Postgres.
 
 ## Project layout
 
@@ -324,6 +443,7 @@ src/
   runs.py           background runs and their event log
   chats.py          chat storage in Postgres
   cases.py          case file storage in Postgres
+  auth.py           the phone-code login (off by default)
   instructions.md   the lead agent's system prompt: the method
   subagent.md       the subagents' system prompt
   tool/             one file per tool, the sandbox Dockerfile, the Audit Clue API spec
@@ -350,8 +470,8 @@ AUDITOR.md          earlier design notes
 
 ## Limits to know about
 
-- **Run it locally only.** There is no login. The API has no authentication, and anyone who can reach it can read the sandbox files and start runs.
-- **The stage order is the agent's instruction, not a lock.** The code stops accusations, but it does not stop a document request made before you approved the plan.
+- **Run it locally unless the login is on.** With the login off, which is the default, the API has no authentication, and anyone who can reach it can read the sandbox files and start runs. See [Turning on the login](#turning-on-the-login).
+- **The method is the agent's instruction, not a lock.** The code stops accusations and checks that a case's documents exist. It does not stop a document request made out of order.
 - **One run per chat at a time.** A run lives in the API process that started it and ends if that process stops.
 - **Only the latest run's event log is kept.** Earlier turns are replayed from the saved conversation, without timings.
 

@@ -3,7 +3,7 @@
 
 services:
   # Runs the agent's Python code. Started once and left running: the python tool
-  # execs each script into it. No network and no privileges: it only sees ./files.
+  # execs each script into it. No network and no privileges: it only sees /files.
   sandbox:
     build: ./src/tool
     container_name: ${SANDBOX_CONTAINER:-hackathon-sandbox}
@@ -13,8 +13,9 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     volumes:
-      # Upload a file by putting it in ./files; the agent sees it as /files/<name>.
-      - ./files:/files
+      # A Docker volume, not a host folder. To put a file in from the host:
+      # docker cp ledger.csv hackathon-sandbox:/files/
+      - files:/files
 
   # Chat storage. Bound to localhost only.
   postgres:
@@ -34,4 +35,5 @@ services:
       retries: 20
 
 volumes:
+  files:
   postgres-data:

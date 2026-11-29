@@ -6,13 +6,14 @@ import httpx
 from dotenv import load_dotenv
 from langchain.tools import tool
 
-from .files import host_path
+from .files import read_file
+from .reason import Reason
 
 load_dotenv()
 
 
 @tool
-def clickhouse(sql: str, file: str | None = None) -> str:
+def clickhouse(reason: Reason, sql: str, file: str | None = None) -> str:
     """Run one SQL statement on ClickHouse and return the HTTP status and the reply.
 
     Rows come back as tab-separated text with a header line. An error comes back as
@@ -28,7 +29,7 @@ def clickhouse(sql: str, file: str | None = None) -> str:
     response = httpx.post(
         f"https://{os.environ['CLICKHOUSE_HOST']}:{os.environ['CLICKHOUSE_PORT']}",
         params=params,
-        content=host_path(file).read_bytes() if file else sql,
+        content=read_file(file) if file else sql,
         auth=(os.environ["CLICKHOUSE_USER"], os.environ["CLICKHOUSE_PASSWORD"]),
         timeout=None,
     )

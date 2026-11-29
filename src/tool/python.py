@@ -6,11 +6,13 @@ import subprocess
 from dotenv import load_dotenv
 from langchain.tools import tool
 
+from .reason import Reason
+
 load_dotenv()
 
 
 @tool
-def python(code: str) -> str:
+def python(reason: Reason, code: str) -> str:
     """Run Python code in the sandbox and return what it printed: stdout, then stderr.
 
     Each call is a new Python 3.13 process started in /files, so variables do not

@@ -10,6 +10,8 @@ from langchain_core.utils.json_schema import dereference_refs
 from langchain_core.vectorstores import InMemoryVectorStore
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
+from .reason import Reason
+
 load_dotenv()
 
 SPEC_PATH = Path(__file__).with_name("openapi.yaml")
@@ -34,7 +36,7 @@ INDEX = _build_index()  # at import, so the agent starts with the API already in
 
 
 @tool
-def search_api(query: str, limit: int = 3) -> str:
+def search_api(reason: Reason, query: str, limit: int = 3) -> str:
     """Find API endpoints by describing what you want to do.
 
     Returns the best-matching operations from the API's OpenAPI spec, best first, each
